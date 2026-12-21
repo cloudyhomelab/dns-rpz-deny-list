@@ -47,8 +47,6 @@ cloud.arqiva.tv
 collect-eu-fy2014.myhomescreen.tv
 collect-us-fy2014.myhomescreen.tv
 control-zoo-dai-default.tvinteractive.tv
-control.tvinteractive.tv
-control2.tvinteractive.tv
 coordinator-production-28516768.us-east-1.elb.amazonaws.com
 crashlogs.whatsapp.net
 d1jwpcr0q4pcq0.cloudfront.net
@@ -81,10 +79,8 @@ hbbtv.superrtl.de
 hbbtv01p.anixe.net
 hbbtvapp.sonnenklar.tv
 hse-ctv.com
-i-stream.pl
 ichnaea.netflix.com
 id.google.de
-inspectlet.com
 jp.lgtvsdp.com
 leanplum.com
 lg-channelplus-eu-beacons.xumo.com
@@ -104,7 +100,7 @@ live.direct.ly
 logrocket.com
 logs.locarta.co
 managed.xmpp.foxtel.com.au
-mcp.tvinteractive.tv
+mhc-sec-eu.myhomescreen.tv
 mhc-sec-us.myhomescreen.tv
 mqtt-mini.facebook.com
 nbc-jite.nbcuni.com
@@ -116,10 +112,8 @@ p-hbbtv.superrtl.de
 pavv.co.kr
 postback.pointwise.co
 premium-videos.telly.com
-ravm.tv
 redbutton-adproxy-lb-prod.redbutton.de
 redbutton-lb-prod.redbutton.de
-redbutton.sim-technik.de
 reports.crashlytics.com
 samsungadhub.com
 samsungcloudsolution.com
@@ -139,7 +133,6 @@ start.digitaltext.rtl.de
 stats.gc.apple.com
 tags.tiqcdn.com
 tv.ads.spotx.tv
-tvmeta-dynamic.tvinteractive.tv
 ueiwsp.com
 us-api.samsungyosemite.com
 usage-eu-fy2014.myhomescreen.tv
