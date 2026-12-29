@@ -15,6 +15,19 @@
     "enabled": true
   },
   "minimumReleaseAge": "3 days",
+  "packageRules": [
+    {
+      "description": "Merge everything except major updates once checks pass",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest"
+      ],
+      "automerge": true
+    }
+  ],
   "customManagers": [
     {
       "customType": "regex",
