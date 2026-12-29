@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Rebuild deny-list.txt from personal-deny-list.txt and the sources in blocklists.json."""
 
+import argparse
 import json
 import os
 import re
@@ -24,6 +25,8 @@ FETCH_TIMEOUT = 60
 MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
 # Rejected names printed per source; the rest are only counted.
 REJECT_SAMPLE_SIZE = 5
+# Rows per report table; GitHub rejects pull request descriptions over 65536 characters.
+MAX_REPORT_ROWS = 200
 
 USER_AGENT = "dns-rpz-deny-list-builder"
 OUTPUT_HEADER = [
@@ -262,24 +265,40 @@ def keep_within(final: set[str], rank: dict[str, int], max_entries: int) -> set[
     return set(by_priority[: max(max_entries, personal_count)])
 
 
-def read_previous() -> set[str]:
+def read_generated(path: Path) -> set[str]:
     try:
-        previous_text = PREVIOUS_PATH.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return set()
-    previous_candidates = candidates_domains(previous_text)
-    previous, _ = collect(PREVIOUS_PATH.name, previous_candidates)
-    return previous
+    candidates = candidates_domains(text)
+    domains, _ = collect(path.name, candidates)
+    return domains
 
 
-def build() -> list[str]:
-    """Write deny-list.txt from every input that can be read and return the errors met on the way."""
+def table(title: str, columns: list[str], rows: list[list[str]]) -> list[str]:
+    if not rows:
+        return []
+    lines = [f"**{title} ({len(rows)})**", "", f"| {' | '.join(columns)} |", "|---" * len(columns) + "|"]
+    lines.extend(f"| {' | '.join(row)} |" for row in rows[:MAX_REPORT_ROWS])
+    if len(rows) > MAX_REPORT_ROWS:
+        lines.extend(["", f"{len(rows) - MAX_REPORT_ROWS} more not shown."])
+    return [*lines, ""]
+
+
+def build(report_path: Path | None = None) -> list[str]:
+    """Write deny-list.txt from every input that can be read and return the errors met on the way.
+
+    With report_path, also write Markdown tables of the domains added to and removed from deny-list.txt.
+    """
     problems = []
+    before = read_generated(OUTPUT_PATH)
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     hosts_ignore = {name.lower() for name in config.get("hosts_ignore", [])}
     excludes = read_excludes(problems)
 
     rank: dict[str, int] = {}
+    # Every input that lists a domain, in config order; rank only keeps the first.
+    listed_by: dict[str, list[str]] = {}
     personal: set[str] = set()
     inputs_read = 0
     try:
@@ -287,6 +306,8 @@ def build() -> list[str]:
         personal_candidates = candidates_domains(personal_text)
         personal, personal_report = collect(PERSONAL_PATH.name, personal_candidates)
         rank.update(dict.fromkeys(personal, PERSONAL_RANK))
+        for domain in personal:
+            listed_by.setdefault(domain, []).append(PERSONAL_PATH.name)
         inputs_read += 1
         print_report(personal_report)
     except OSError as error:
@@ -306,6 +327,7 @@ def build() -> list[str]:
             continue
         for domain in source_domains:
             rank.setdefault(domain, index)
+            listed_by.setdefault(domain, []).append(name)
         inputs_read += 1
         print_report(report)
 
@@ -313,6 +335,7 @@ def build() -> list[str]:
         raise BuildError("no input could be read; deny-list.txt left unchanged")
 
     exact, wildcard = set(), set()
+    zones: dict[str, tuple[set[str], set[str]]] = {}
     for zone in config.get("loaded_rpz_zones", []):
         name = zone.get("name", zone.get("url"))
         try:
@@ -329,14 +352,16 @@ def build() -> list[str]:
             continue
         exact |= zone_exact
         wildcard |= zone_wildcard
+        zones[name] = (zone_exact, zone_wildcard)
         print(f"loaded zone {name}: {len(zone_exact)} names, {len(zone_wildcard)} wildcards", file=sys.stderr)
 
     # A failed input would silently shrink the list, so keep the last clean build's entries until a run succeeds.
     if problems:
-        previous = read_previous()
+        previous = read_generated(PREVIOUS_PATH)
         previous_rank = len(config.get("sources", [])) + 1
         for domain in previous:
             rank.setdefault(domain, previous_rank)
+            listed_by.setdefault(domain, [PREVIOUS_PATH.name])
         print(f"errors in this run: merged {len(previous)} entries from {PREVIOUS_PATH.name}", file=sys.stderr)
 
     # Excludes trim what sources and the previous list bring in; personal entries are deliberate and stay.
@@ -378,6 +403,32 @@ def build() -> list[str]:
     write_atomically(OUTPUT_PATH, header, lines)
     if not problems:
         write_atomically(PREVIOUS_PATH, header, lines)
+
+    def removal_reason(domain: str) -> str:
+        if domain not in listed_by:
+            return "no longer in any source"
+        if domain in excluded:
+            return f"in {EXCLUDE_PATH.name}"
+        if domain in covered:
+            # No single zone covers it when one blocks the name and another its subdomains.
+            blocking = [name for name, names in zones.items() if is_covered(domain, *names)] or list(zones)
+            return f"now blocked by {', '.join(blocking)}"
+        parent = next((ancestor for ancestor in strict_ancestors(domain) if ancestor in final), None)
+        if parent is not None:
+            return f"parent `{parent}` now listed"
+        return f"over max_entries {max_entries}"
+
+    if report_path is not None:
+        added = [[f"`{domain}`", ", ".join(listed_by[domain])] for domain in sorted(final - before)]
+        removed = [
+            [f"`{domain}`", ", ".join(listed_by.get(domain, ["none"])), removal_reason(domain)]
+            for domain in sorted(before - final)
+        ]
+        report = [
+            *table("Removed", ["Domain", "Listed by", "Reason"], removed),
+            *table("Added", ["Domain", "Listed by"], added),
+        ]
+        report_path.write_text("".join(f"{line}\n" for line in report), encoding="utf-8")
     return problems
 
 
@@ -387,8 +438,11 @@ def print_error(message: str) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, help="write added and removed domains to this file as Markdown")
+    args = parser.parse_args()
     try:
-        problems = build()
+        problems = build(args.report)
     except BuildError as error:
         print_error(str(error))
         return EXIT_NOTHING_WRITTEN

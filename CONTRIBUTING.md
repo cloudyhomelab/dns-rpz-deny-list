@@ -34,6 +34,7 @@ python3 scripts/build_deny_list.py
   - no errors: `deny-list.txt` and `deny-list.txt.previous` both get the new list
   - errors: `deny-list.txt` gets the new list merged with `deny-list.txt.previous`, so a failed input does not drop entries; `deny-list.txt.previous` is left as is
   - rejected names and the `max_entries` cut are not errors
+- `--report FILE` also writes Markdown tables of the domains added to and removed from `deny-list.txt`, with the sources that list each one and why it was removed; a removed domain that no source lists any more shows `none`.
 - Exit codes:
   - `0`: no errors
   - `1`: no input could be read; both files left unchanged
@@ -46,7 +47,7 @@ python3 scripts/build_deny_list.py
 
 - `.github/workflows/update-deny-list.yml` runs the build daily, on manual dispatch, and on pushes to `main` that change `personal-deny-list.txt`, `blocklists.json` or the script.
 - A changed list is committed to `chore/update-deny-list` and proposed as a pull request to `main`; each run replaces that branch and updates the open pull request.
-- The job summary lists per-source counts and every `error: ` line; the pull request description repeats the errors.
+- The job summary lists per-source counts and every `error: ` line; the pull request description repeats the errors and holds the `--report` tables.
 - Exit code `2` still opens the pull request, then fails the job so the errors get noticed; exit code `1` fails before any change.
 - `peter-evans/create-pull-request` commits and opens the pull request with a GitHub App token, so commits are signed as the app and the pull request triggers other workflows; with no changes left, it deletes the branch. Secrets: `CLOUDYHOME_BOT_CLIENT_ID`, `CLOUDYHOME_BOT_PRIVATE_KEY`; the app needs read and write access to contents and pull requests on this repository.
 - `.github/workflows/pre-commit.yml` runs the same hooks on every pull request, so a commit made without them installed is still checked.

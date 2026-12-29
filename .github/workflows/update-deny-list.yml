@@ -48,7 +48,7 @@ jobs:
         id: build
         run: |
           status=0
-          python3 scripts/build_deny_list.py 2> "$RUNNER_TEMP/stderr.log" || status=$?
+          python3 scripts/build_deny_list.py --report "$RUNNER_TEMP/changes.md" 2> "$RUNNER_TEMP/stderr.log" || status=$?
           cat "$RUNNER_TEMP/stderr.log" >&2
           grep '^error: ' "$RUNNER_TEMP/stderr.log" > "$RUNNER_TEMP/errors.log" || true
           echo "status=$status" >> "$GITHUB_OUTPUT"
@@ -75,6 +75,8 @@ jobs:
               echo "- Built with errors, so entries from \`deny-list.txt.previous\` were merged in:"
               sed 's/^error: /  - /' "$RUNNER_TEMP/errors.log"
             fi
+            echo
+            cat "$RUNNER_TEMP/changes.md"
           } > "$RUNNER_TEMP/body.md"
 
       - name: Open or update pull request
